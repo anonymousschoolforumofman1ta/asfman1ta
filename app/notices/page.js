@@ -1,13 +1,14 @@
 'use client';
 import { useCallback, useEffect, useState } from 'react';
 import { Avatar, PageTitle, Text } from '@/components/ui';
-import { api, ago, shortDate, toast } from '@/lib/client';
+import { api, ago, openLogin, shortDate, toast } from '@/lib/client';
 
-function NoticeCard({ x, onSent }) {
+function NoticeCard({ x, onSent, guest }) {
   const [text, setText] = useState(''), [busy, setBusy] = useState(false);
 
   const send = async (e) => {
     e.preventDefault();
+    if (guest) return openLogin();
     if (!text.trim() || busy) return;
     setBusy(true);
     const r = await api('/api/notices', { notice_id: x.id, content: text });
@@ -51,7 +52,18 @@ function NoticeCard({ x, onSent }) {
         </div>
       )}
 
-      <form className="row" style={{ marginTop: 12, marginBottom: 0 }} onSubmit={send}>
+      <form
+        className="row"
+        style={{ marginTop: 12, marginBottom: 0 }}
+        onSubmit={send}
+        onClickCapture={(e) => {
+          if (guest) {
+            e.preventDefault();
+            e.stopPropagation();
+            openLogin();
+          }
+        }}
+      >
         <input
           className="in"
           value={text}
@@ -67,6 +79,8 @@ function NoticeCard({ x, onSent }) {
 
 export default function Notices() {
   const [l, setL] = useState(null);
+  const [guest, setGuest] = useState(false);
+
   const load = useCallback(() => {
     api('/api/notices').then((d) => {
       if (d?.notices) setL(d.notices);
@@ -75,6 +89,7 @@ export default function Notices() {
 
   useEffect(() => {
     load();
+    api('/api/me').then((me) => setGuest(!!me.guest));
     const tick = () => { if (!document.hidden) load(); };
     const i = setInterval(tick, 10000);
     document.addEventListener('visibilitychange', tick);
@@ -93,7 +108,7 @@ export default function Notices() {
         <p className="mut">Dihapus otomatis setelah 7 hari.</p>
         {l === null && <div className="sp" />}
         {l?.length === 0 && <p className="mut">Belum ada pemberitahuan.</p>}
-        {l?.map((x) => <NoticeCard key={x.id} x={x} onSent={load} />)}
+        {l?.map((x) => <NoticeCard key={x.id} x={x} guest={guest} onSent={load} />)}
       </div>
     </>
   );
