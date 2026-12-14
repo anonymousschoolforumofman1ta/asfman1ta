@@ -15,7 +15,17 @@ export default function Verify({ onDone, onClose }) {
     let alive = true;
     const render = () => {
       if (alive && box.current && widget.current === null) {
-        widget.current = window.turnstile.render(box.current, { sitekey: key, theme: 'dark', callback: setTok, 'expired-callback': () => setTok('') });
+        const theme = document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';
+        widget.current = window.turnstile.render(box.current, {
+          sitekey: key,
+          theme,
+          callback: (t) => { setTok(t); setErr(''); },
+          'expired-callback': () => setTok(''),
+          'error-callback': () => {
+            setTok('');
+            setErr('Verifikasi Cloudflare gagal terhubung. Pastikan domain asfman1ta.vercel.app sudah ditambahkan di Cloudflare Turnstile.');
+          },
+        });
       }
     };
     if (window.turnstile) render();
