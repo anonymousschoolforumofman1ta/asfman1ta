@@ -4,7 +4,7 @@ import Icon from './Icon';
 import PostCard from './PostCard';
 import Compose, { InlineCompose } from './Compose';
 import { PageTitle } from './ui';
-import { api, toast } from '@/lib/client';
+import { api, openLogin, toast } from '@/lib/client';
 
 const isBusyInteracting = () => {
   if (typeof document === 'undefined') return false;
@@ -14,6 +14,7 @@ const isBusyInteracting = () => {
 
 export default function Feed({ saved }) {
   const [posts, setPosts] = useState(null);
+  const [guest, setGuest] = useState(false);
   const [pending, setPending] = useState([]);
   const [compose, setCompose] = useState(false);
   const [search, setSearch] = useState(false);
@@ -36,6 +37,7 @@ export default function Feed({ saved }) {
     if (n !== seq.current) return;
 
     if (d.error) {
+      if (d.needVerify) setGuest(true);
       if (!silent && !d.needVerify && !d.banned) toast(d.error);
       if (!silent) {
         setPosts([]);
@@ -44,6 +46,7 @@ export default function Feed({ saved }) {
       return;
     }
 
+    setGuest(!!d.guest);
     const cur = postsRef.current;
     if (!silent || !cur || saved || q.trim() || cur.length === 0) {
       setPosts(d.posts);
@@ -81,22 +84,27 @@ export default function Feed({ saved }) {
     return () => clearTimeout(t);
   }, [load]);
 
-  // Auto-refresh senyap tiap 8 detik tanpa menggeser layar saat scroll
   useEffect(() => {
     const tick = () => {
       if (document.hidden || compose || isBusyInteracting()) return;
       load(true);
     };
     const onCreated = () => load(false);
+    const onAuth = (e) => {
+      if (e.detail?.state === 'guest') setGuest(true);
+      else if (e.detail?.state === 'ok') { setGuest(false); load(false); }
+    };
     const i = setInterval(tick, 8000);
     document.addEventListener('visibilitychange', tick);
     window.addEventListener('focus', tick);
     window.addEventListener('bsc-post-created', onCreated);
+    window.addEventListener('bsc-auth', onAuth);
     return () => {
       clearInterval(i);
       document.removeEventListener('visibilitychange', tick);
       window.removeEventListener('focus', tick);
       window.removeEventListener('bsc-post-created', onCreated);
+      window.removeEventListener('bsc-auth', onAuth);
     };
   }, [load, compose]);
 
@@ -112,7 +120,6 @@ export default function Feed({ saved }) {
     });
   }, []);
 
-  // Otomatis tampilkan jika pengguna scroll manual sampai paling atas
   useEffect(() => {
     if (!pending.length) return;
     const onScroll = () => {
@@ -127,7 +134,6 @@ export default function Feed({ saved }) {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  // Pencarian mobile dibuka lewat ikon di kanan atas header mobile
   useEffect(() => {
     if (saved) return;
     if (window.__bscSearch) { window.__bscSearch = false; setSearch(true); }
@@ -145,7 +151,17 @@ export default function Feed({ saved }) {
       {saved ? <PageTitle title="Tersimpan" /> : <div className="pt desk-only"><h1>Beranda</h1></div>}
 
       {!saved && (
-        <div className="desk-only" style={{ flexDirection: 'column' }}>
+        <div
+          className="desk-only"
+          style={{ flexDirection: 'column' }}
+          onClickCapture={(e) => {
+            if (guest) {
+              e.preventDefault();
+              e.stopPropagation();
+              openLogin();
+            }
+          }}
+        >
           <InlineCompose
             onDone={() => {
               load(false);
@@ -197,9 +213,24 @@ export default function Feed({ saved }) {
         </div></div>
       )}
       {posts === null && <div className="sp" />}
-      {posts?.length === 0 && <div className="empty">{q.trim() ? 'Tidak ada hasil pencarian.' : saved ? 'Belum ada postingan tersimpan.' : 'Belum ada postingan. Tekan + untuk jadi yang pertama.'}</div>}
-      {posts?.map((p) => <PostCard key={p.id} post={p} update={update} onDeleted={() => load(true)} />)}
-      <button className="fab mob-only" aria-label="Buat postingan" onClick={() => setCompose(true)}><Icon n="plus" s={26} /></button>
+      {posts?.length === 0 && (
+        <div className="empty">
+          {saved && guest ? (
+            <>
+              <p>Login dengan NIS untuk melihat postingan yang kamu simpan.</p>
+              <button type="button" className="pill" onClick={openLogin}>Login NIS</button>
+            </>
+          ) : q.trim() ? 'Tidak ada hasil pencarian.' : saved ? 'Belum ada postingan tersimpan.' : 'Belum ada postingan. Tekan + untuk jadi yang pertama.'}
+        </div>
+      )}
+      {posts?.map((p) => <PostCard key={p.id} post={p} update={update} guest={guest} onDeleted={() => load(true)} />)}
+      <button
+        className="fab mob-only"
+        aria-label="Buat postingan"
+        onClick={() => (guest ? openLogin() : setCompose(true))}
+      >
+        <Icon n="plus" s={26} />
+      </button>
       {compose && (
         <Compose
           onClose={() => setCompose(false)}
