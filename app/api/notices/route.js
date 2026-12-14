@@ -1,14 +1,14 @@
 import { rpc, json, fail, withUser } from '@/lib/server';
 export const dynamic = 'force-dynamic';
 
-export const GET = withUser(async () => {
+export async function GET() {
   const raw = await rpc('bsc_notices');
   const notices = (raw || []).map((n) => ({
     ...n,
     comments: (n.comments || []).map(({ nis, ...c }) => c),
   }));
   return json({ notices });
-});
+}
 
 export const POST = withUser(async (req, u) => {
   const b = await req.json();
