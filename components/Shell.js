@@ -85,15 +85,23 @@ export default function Shell({ children }) {
   const [notices, setNotices] = useState([]), [welcome, setWelcome] = useState(false);
   const [defaultPw, setDefaultPw] = useState(false), [install, setInstall] = useState(null);
   const [deskCompose, setDeskCompose] = useState(false);
+  const [loginModal, setLoginModal] = useState(false);
 
   const boot = useCallback(async () => {
     const me = await api('/api/me?full=1');
+    if (me.guest) {
+      setUser(null);
+      setUnread(0);
+      setState('guest');
+      return;
+    }
     if (!me.username) {
       if (me.maintenance) { setMessage(me.error || 'Website sedang maintenance'); setState('maintenance'); }
-      else if (!me.needVerify && !me.banned) { setMessage(me.error || 'Gagal memuat'); setState('error'); }
+      else if (!me.banned) { setMessage(me.error || 'Gagal memuat'); setState('error'); }
       return;
     }
     setUser({ username: me.username, nis: me.nis });
+    setLoginModal(false);
     setState('ok'); setUnread(me.unread); setDefaultPw(me.default_password && !pwDismissed());
     setWelcome(!ls.get('welcomed'));
     const d = await api('/api/notices');
@@ -102,13 +110,30 @@ export default function Shell({ children }) {
   }, []);
 
   useEffect(() => {
-    const auth = (e) => { setState(e.detail.state); setMessage(e.detail.message || ''); };
+    const auth = (e) => {
+      setState(e.detail.state);
+      setMessage(e.detail.message || '');
+      if (e.detail.state === 'guest') {
+        setUser(null);
+        setUnread(0);
+        if (e.detail.prompt) setLoginModal(true);
+      }
+    };
+    const openLoginModal = () => setLoginModal(true);
     const recheck = () => { setState('loading'); boot(); };
     const note = (e) => { setToast(e.detail); clearTimeout(window.__bscToast); window.__bscToast = setTimeout(() => setToast(''), 2800); };
     const read = () => setUnread(0), changed = () => setDefaultPw(false);
     const shouldPromptInstall = () => Date.now() - Number(ls.get('installLater') || 0) > 3 * 864e5;
     const bip = (e) => { e.preventDefault(); if (shouldPromptInstall()) setInstall(e); };
-    const events = { 'bsc-auth': auth, 'bsc-boot': recheck, 'bsc-toast': note, 'bsc-read': read, 'bsc-password': changed, beforeinstallprompt: bip };
+    const events = {
+      'bsc-auth': auth,
+      'bsc-login': openLoginModal,
+      'bsc-boot': recheck,
+      'bsc-toast': note,
+      'bsc-read': read,
+      'bsc-password': changed,
+      beforeinstallprompt: bip,
+    };
     Object.entries(events).forEach(([k, f]) => addEventListener(k, f));
     if (isIosSafari() && shouldPromptInstall()) setInstall({ ios: true });
     if (!admin) boot();
@@ -124,6 +149,9 @@ export default function Shell({ children }) {
         if (d.username) {
           setUser((prev) => (prev?.username === d.username && prev?.nis === d.nis ? prev : { username: d.username, nis: d.nis }));
           setUnread(d.unread);
+        } else if (d.guest) {
+          setUser(null);
+          setState('guest');
         } else if (d.maintenance) {
           setMessage(d.error || 'Website sedang maintenance');
           setState('maintenance');
@@ -132,11 +160,11 @@ export default function Shell({ children }) {
     };
     if (path !== '/notifications') check();
     const i = setInterval(check, 10000);
-    document.addEventListener('visibilitychange', check);
+    document.addEventListener('visibilitychange', tickHandler(check));
     window.addEventListener('focus', check);
     return () => {
       clearInterval(i);
-      document.removeEventListener('visibilitychange', check);
+      document.removeEventListener('visibilitychange', tickHandler(check));
       window.removeEventListener('focus', check);
     };
   }, [admin, state, path]);
@@ -150,7 +178,8 @@ export default function Shell({ children }) {
 
   const popup = state !== 'ok' || open || admin ? null
     : welcome ? 'welcome' : notices.length ? 'notice' : defaultPw && path !== '/settings' ? 'password' : install ? 'install' : null;
-  const show = admin || open || state === 'ok';
+  const show = admin || open || state === 'ok' || state === 'guest';
+  const showGuestBanner = !admin && !open && state === 'guest';
 
   const mobActiveIdx = path === '/settings' ? 4 : MOB_NAV.findIndex(([href]) => href === path);
 
@@ -158,13 +187,21 @@ export default function Shell({ children }) {
     <div className={'app' + (admin ? ' admin' : '')}>
       {/* Header Atas (hanya tampil di Mobile; di Desktop/Tablet logo berada di sidebar kiri) */}
       <header className="hd mob-only">
-        <Link href="/" className="brand"><img src="/ikon.png" alt="" width="34" height="34" /><div><b>Black School Community</b><span>of MAN1TA</span></div></Link>
+        <Link href="/" className="brand">
+          <img src="/icon.png" alt="" width="34" height="34" />
+          <div><b>Anonymous School Forum</b><span>of MAN1TA</span></div>
+        </Link>
         {!admin && (
           <div className="hdr">
             <button className="ib" aria-label="Cari" onClick={search}><Icon n="search" s={22} /></button>
-            <Link className="ib" aria-label={unread ? `Notifikasi, ${unread} belum dibaca` : 'Notifikasi'} href="/notifications">
+            <button
+              type="button"
+              className="ib"
+              aria-label={unread ? `Notifikasi, ${unread} belum dibaca` : 'Notifikasi'}
+              onClick={() => (user ? router.push('/notifications') : setLoginModal(true))}
+            >
               <Icon n="bell" s={22} />{unread > 0 && <span className="dot" />}
-            </Link>
+            </button>
           </div>
         )}
       </header>
@@ -174,35 +211,50 @@ export default function Shell({ children }) {
         <aside className="lside desk-only" aria-label="Menu utama">
           <div className="lside-top">
             <Link href="/" className="lside-brand">
-              <img src="/ikon.png" alt="" width="34" height="34" />
+              <img src="/icon.png" alt="" width="34" height="34" />
               <div>
-                <b>Black School Community</b>
+                <b>Anonymous School Forum</b>
                 <span>of MAN1TA</span>
               </div>
             </Link>
 
             <nav className="lnav">
-              {DESK_NAV.map(([href, label, icon]) => (
-                <Link key={href} href={href} className={path === href ? 'on' : ''} aria-current={path === href ? 'page' : undefined}>
-                  <span className="lnav-ico">
-                    <Icon n={icon} s={24} />
-                    {href === '/notifications' && unread > 0 && (
-                      <span className="lnav-badge">{unread > 99 ? '99+' : unread}</span>
-                    )}
-                  </span>
-                  <span>{label}</span>
-                </Link>
-              ))}
+              {DESK_NAV.map(([href, label, icon]) => {
+                const needAuth = href === '/notifications' || href === '/saved';
+                if (needAuth && !user) {
+                  return (
+                    <button key={href} type="button" onClick={() => setLoginModal(true)}>
+                      <span className="lnav-ico"><Icon n={icon} s={24} /></span>
+                      <span>{label}</span>
+                    </button>
+                  );
+                }
+                return (
+                  <Link key={href} href={href} className={path === href ? 'on' : ''} aria-current={path === href ? 'page' : undefined}>
+                    <span className="lnav-ico">
+                      <Icon n={icon} s={24} />
+                      {href === '/notifications' && unread > 0 && (
+                        <span className="lnav-badge">{unread > 99 ? '99+' : unread}</span>
+                      )}
+                    </span>
+                    <span>{label}</span>
+                  </Link>
+                );
+              })}
             </nav>
 
-            {state === 'ok' && (
-              <button type="button" className="lpost-btn" onClick={() => setDeskCompose(true)}>
+            {(state === 'ok' || state === 'guest') && (
+              <button
+                type="button"
+                className="lpost-btn"
+                onClick={() => (user ? setDeskCompose(true) : setLoginModal(true))}
+              >
                 Posting
               </button>
             )}
           </div>
 
-          {user && (
+          {user ? (
             <Link
               href="/settings"
               className={'lprofile' + (path === '/settings' ? ' on' : '')}
@@ -215,12 +267,38 @@ export default function Shell({ children }) {
                 <span className="clip">{user.nis}</span>
               </div>
             </Link>
-          )}
+          ) : state === 'guest' ? (
+            <button
+              type="button"
+              className="lprofile"
+              onClick={() => setLoginModal(true)}
+              title="Login dengan NIS"
+              style={{ width: '100%', background: 'none', textAlign: 'left', font: 'inherit', cursor: 'pointer' }}
+            >
+              <Avatar name="?" />
+              <div className="lprofile-info">
+                <b className="clip">Masuk / Login</b>
+                <span className="clip">Verifikasi NIS</span>
+              </div>
+            </button>
+          ) : null}
         </aside>
       )}
 
       {/* Kolom Konten Utama */}
       <main className="col">
+        {showGuestBanner && (
+          <div className="guest-banner" role="region" aria-label="Pengingat login">
+            <div className="guest-banner-text">
+              <Icon n="shield" s={18} />
+              <span>Kamu belum login. Verifikasi NIS untuk memposting, menyukai, dan berkomentar.</span>
+            </div>
+            <button type="button" className="pill guest-banner-btn" onClick={() => setLoginModal(true)}>
+              Login NIS
+            </button>
+          </div>
+        )}
+
         {show ? children
           : state === 'maintenance' ? (
             <div className="empty">
@@ -240,7 +318,7 @@ export default function Shell({ children }) {
       </main>
 
       {/* Sidebar Kanan Desktop & Tablet: Panel Pencarian */}
-      {!admin && (state === 'ok' || open) && <SearchSidebar />}
+      {!admin && (state === 'ok' || state === 'guest' || open) && <SearchSidebar />}
 
       {/* Navigasi Bawah Mobile: Liquid Glass */}
       {!admin && (
@@ -252,20 +330,41 @@ export default function Shell({ children }) {
               transform: `translateX(${Math.max(0, mobActiveIdx) * 100}%)`,
             }}
           />
-          {MOB_NAV.map(([href, label, icon]) => (
-            <Link key={href} href={href} className={path === href ? 'on' : ''} aria-current={path === href ? 'page' : undefined}>
-              <Icon n={icon} s={21} />
-              <span>{label}</span>
+          {MOB_NAV.map(([href, label, icon]) => {
+            if (href === '/saved' && !user) {
+              return (
+                <button key={href} type="button" onClick={() => setLoginModal(true)}>
+                  <Icon n={icon} s={21} />
+                  <span>{label}</span>
+                </button>
+              );
+            }
+            return (
+              <Link key={href} href={href} className={path === href ? 'on' : ''} aria-current={path === href ? 'page' : undefined}>
+                <Icon n={icon} s={21} />
+                <span>{label}</span>
+              </Link>
+            );
+          })}
+          {user ? (
+            <Link
+              href="/settings"
+              className={'nav-av-link' + (path === '/settings' ? ' on' : '')}
+              aria-label="Pengaturan"
+              aria-current={path === '/settings' ? 'page' : undefined}
+            >
+              <Avatar name={user.username} s />
             </Link>
-          ))}
-          <Link
-            href="/settings"
-            className={'nav-av-link' + (path === '/settings' ? ' on' : '')}
-            aria-label="Pengaturan"
-            aria-current={path === '/settings' ? 'page' : undefined}
-          >
-            <Avatar name={user?.username || 'anonim'} s />
-          </Link>
+          ) : (
+            <button
+              type="button"
+              className={'nav-av-link' + (path === '/settings' ? ' on' : '')}
+              aria-label="Login dengan NIS"
+              onClick={() => setLoginModal(true)}
+            >
+              <Avatar name="?" s />
+            </button>
+          )}
         </nav>
       )}
 
@@ -280,15 +379,24 @@ export default function Shell({ children }) {
         />
       )}
 
-      {!admin && !open && state === 'guest' && <Verify onDone={() => { setState('loading'); boot(); }} />}
+      {!admin && !open && state === 'guest' && loginModal && (
+        <Verify
+          onClose={() => setLoginModal(false)}
+          onDone={() => {
+            setLoginModal(false);
+            setState('loading');
+            boot();
+          }}
+        />
+      )}
       {!admin && <ChatBubble />}
 
       {popup === 'welcome' && (
         <Modal>
           <div className="wl">
-            <img src="/ikon.png" alt="" width="64" height="64" />
-            <h2>Selamat datang di Black School Community</h2>
-            <p className="mut">Ruang anonim untuk siswa. Sebelum mulai, baca dulu aturan komunitasnya ya.</p>
+            <img src="/icon.png" alt="" width="64" height="64" />
+            <h2>Selamat datang di Anonymous School Forum</h2>
+            <p className="mut">Ruang anonim untuk siswa MAN 1 Tulungagung. Sebelum mulai, baca dulu aturan komunitasnya ya.</p>
             <button className="pill" onClick={() => { ls.set('welcomed', '1'); setWelcome(false); router.push('/rules'); }}>Lanjutkan</button>
           </div>
         </Modal>
@@ -313,7 +421,7 @@ export default function Shell({ children }) {
       {popup === 'install' && (
         <Modal onClose={later}>
           <div className="wl">
-            <img src="/ikon.png" alt="" width="64" height="64" />
+            <img src="/icon.png" alt="" width="64" height="64" />
             <h2>Tambahkan ke layar utama</h2>
             {install.ios ? (
               <>
@@ -335,4 +443,8 @@ export default function Shell({ children }) {
       {toast && <div className="toast" role="status">{toast}</div>}
     </div>
   );
+}
+
+function tickHandler(fn) {
+  return fn;
 }
