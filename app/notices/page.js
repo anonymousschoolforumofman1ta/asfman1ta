@@ -68,8 +68,10 @@ function NoticeCard({ x, onSent, guest }) {
           className="in"
           value={text}
           maxLength={300}
+          readOnly={guest}
+          onFocus={() => { if (guest) openLogin(); }}
           onChange={(e) => setText(e.target.value)}
-          placeholder="Tulis komentar di pemberitahuan ini…"
+          placeholder={guest ? 'Login dengan NIS untuk berkomentar…' : 'Tulis komentar di pemberitahuan ini…'}
         />
         <button className="pill" disabled={!text.trim() || busy}>Kirim</button>
       </form>
@@ -87,19 +89,25 @@ export default function Notices() {
     });
   }, []);
 
+  const checkUser = useCallback(() => {
+    api('/api/me').then((me) => setGuest(!!me?.guest));
+  }, []);
+
   useEffect(() => {
     load();
-    api('/api/me').then((me) => setGuest(!!me.guest));
+    checkUser();
     const tick = () => { if (!document.hidden) load(); };
     const i = setInterval(tick, 10000);
     document.addEventListener('visibilitychange', tick);
     window.addEventListener('focus', tick);
+    window.addEventListener('bsc-boot', checkUser);
     return () => {
       clearInterval(i);
       document.removeEventListener('visibilitychange', tick);
       window.removeEventListener('focus', tick);
+      window.removeEventListener('bsc-boot', checkUser);
     };
-  }, [load]);
+  }, [load, checkUser]);
 
   return (
     <>
