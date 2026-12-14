@@ -12,8 +12,15 @@ export const POST = safe(async (req) => {
   const keys = [`login:${ip}`, `login:${ip}:${nis}`];
   if (await tooMany(keys[0], 60, 900) || await tooMany(keys[1], 8, 900)) return fail('Terlalu banyak percobaan. Coba lagi 15 menit lagi.', 429);
 
-  if (process.env.TURNSTILE_SECRET) {
-    const r = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', { method: 'POST', body: new URLSearchParams({ secret: process.env.TURNSTILE_SECRET, response: b.token || '' }) });
+  const isNativeApp =
+    !!process.env.APP_CLIENT_SECRET &&
+    req.headers.get('x-app-secret') === process.env.APP_CLIENT_SECRET;
+
+  if (process.env.TURNSTILE_SECRET && !isNativeApp) {
+    const r = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
+      method: 'POST',
+      body: new URLSearchParams({ secret: process.env.TURNSTILE_SECRET, response: b.token || '' }),
+    });
     if (!(await r.json()).success) return fail('Verifikasi robot gagal, coba lagi');
   }
 
