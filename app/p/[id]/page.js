@@ -6,7 +6,7 @@ import PostMedia from '@/components/PostMedia';
 import { Avatar, Text, LinkPreview, PageTitle } from '@/components/ui';
 import { PostActions } from '@/components/PostCard';
 import { CommentItem, ReplyBox } from '@/components/Comment';
-import { api, fullDate } from '@/lib/client';
+import { api, fullDate, openLogin } from '@/lib/client';
 
 const isBusyInteracting = () => {
   if (typeof document === 'undefined') return false;
@@ -30,13 +30,18 @@ function Countdown({ until, onEnd }) {
 export default function PostPage({ params }) {
   const router = useRouter();
   const [d, setD] = useState(null);
+  const [guest, setGuest] = useState(false);
+
   const load = useCallback(async (silent = false) => {
     const res = await api('/api/posts?id=' + encodeURIComponent(params.id));
     if (silent && res?.error && !res.post && res.error.startsWith('Server:')) return;
     setD(res);
   }, [params.id]);
 
-  useEffect(() => { load(false); }, [load]);
+  useEffect(() => {
+    load(false);
+    api('/api/me').then((me) => setGuest(!!me.guest));
+  }, [load]);
 
   useEffect(() => {
     const tick = () => {
@@ -72,9 +77,26 @@ export default function PostPage({ params }) {
           <span><b>{p.comments}</b> Komentar</span><span><b>{p.likes}</b> Suka</span>
           <span><b>{p.saves}</b> Markah</span><span><b>{p.shares}</b> Dibagikan</span>
         </div>
-        <PostActions post={p} update={update} showCounts={false} onDeleted={() => router.push('/')} onComment={() => document.getElementById('balas')?.focus()} />
+        <PostActions
+          post={p}
+          update={update}
+          showCounts={false}
+          guest={guest}
+          onDeleted={() => router.push('/')}
+          onComment={() => (guest ? openLogin() : document.getElementById('balas')?.focus())}
+        />
       </article>
-      <ReplyBox postId={p.id} to={p.author} onSent={() => load(true)} />
+      <div
+        onClickCapture={(e) => {
+          if (guest) {
+            e.preventDefault();
+            e.stopPropagation();
+            openLogin();
+          }
+        }}
+      >
+        <ReplyBox postId={p.id} to={p.author} onSent={() => load(true)} />
+      </div>
       {d.replies.map((c) => <CommentItem key={c.id} c={c} onDeleted={() => load(true)} />)}
       {d.replies.length === 0 && <div className="empty">Belum ada komentar.</div>}
     </>
