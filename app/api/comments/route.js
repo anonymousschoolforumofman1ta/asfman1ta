@@ -1,4 +1,5 @@
 import { db, rpc, json, fail, withUser, withOptionalUser, removeMediaFiles } from '@/lib/server';
+import { pushToUser } from '@/lib/push';
 export const dynamic = 'force-dynamic';
 
 export const GET = withOptionalUser(async (req, u) => {
@@ -25,10 +26,13 @@ export const POST = withUser(async (req, u) => {
     mediaUrl = pub.publicUrl;
   }
 
+  const postId = String(b.post_id);
+  const parentId = b.parent_id ? String(b.parent_id) : null;
+
   const error = await rpc('bsc_create_comment', {
     p_uid: u.id,
-    p_post_id: String(b.post_id),
-    p_parent_id: b.parent_id ? String(b.parent_id) : null,
+    p_post_id: postId,
+    p_parent_id: parentId,
     p_content: content,
     p_media_url: hasMedia ? mediaUrl : null,
     p_media_type: hasMedia ? mediaType : null,
@@ -39,6 +43,34 @@ export const POST = withUser(async (req, u) => {
     if (hasMedia) await removeMediaFiles(mediaPath);
     return fail(error);
   }
+
+  try {
+    const preview = content ? content.slice(0, 80) : '[Lampiran media]';
+    let parentOwner = null;
+
+    if (parentId) {
+      const { data: parent } = await db.from('bsc_comments').select('*').eq('id', parentId).maybeSingle();
+      parentOwner = parent?.user_id || parent?.uid || parent?.author_id;
+      if (parentOwner && String(parentOwner) !== String(u.id)) {
+        await pushToUser(parentOwner, {
+          title: 'Balasan Komentar 💬',
+          body: `${u.username || 'Seseorang'} membalas komentarmu: "${preview}"`,
+          route: `/p/${postId}`,
+        });
+      }
+    }
+
+    const { data: post } = await db.from('bsc_posts').select('*').eq('id', postId).maybeSingle();
+    const postOwner = post?.user_id || post?.uid || post?.author_id;
+    if (postOwner && String(postOwner) !== String(u.id) && String(postOwner) !== String(parentOwner || '')) {
+      await pushToUser(postOwner, {
+        title: 'Komentar Baru 💬',
+        body: `${u.username || 'Seseorang'} mengomentari postinganmu: "${preview}"`,
+        route: `/p/${postId}`,
+      });
+    }
+  } catch {}
+
   return json({ ok: true });
 });
 
