@@ -997,4 +997,3 @@ function Accounts({ data, act }) {
     </>
   );
 }
-```[cite: 47]
