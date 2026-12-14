@@ -1,10 +1,10 @@
-import { db, rpc, json, fail, withUser, removeMediaFiles } from '@/lib/server';
+import { db, rpc, json, fail, withUser, withOptionalUser, removeMediaFiles } from '@/lib/server';
 export const dynamic = 'force-dynamic';
 
-export const GET = withUser(async (req, u) => {
+export const GET = withOptionalUser(async (req, u) => {
   const id = new URL(req.url).searchParams.get('id') || '';
-  const thread = await rpc('bsc_comment_thread', { p_uid: u.id, p_comment_id: id });
-  return thread ? json(thread) : fail('Komentar tidak ditemukan atau sudah terhapus.', 404);
+  const thread = await rpc('bsc_comment_thread', { p_uid: u?.id || null, p_comment_id: id });
+  return thread ? json({ ...thread, guest: !u }) : fail('Komentar tidak ditemukan atau sudah terhapus.', 404);
 });
 
 export const POST = withUser(async (req, u) => {
