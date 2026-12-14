@@ -23,7 +23,7 @@ export default function Verify({ onDone, onClose }) {
           'expired-callback': () => setTok(''),
           'error-callback': () => {
             setTok('');
-            setErr('Verifikasi Cloudflare gagal terhubung. Pastikan domain asfman1ta.vercel.app sudah ditambahkan di Cloudflare Turnstile.');
+            setErr('Verifikasi Cloudflare gagal terhubung. Coba muat ulang halaman.');
           },
         });
       }
@@ -55,13 +55,11 @@ export default function Verify({ onDone, onClose }) {
     <div className="gate" onClick={() => onClose && !busy && onClose()}>
       <form className="md wl" onClick={(e) => e.stopPropagation()} onSubmit={go}>
         {onClose && (
-          <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-            <button type="button" className="ib" aria-label="Tutup" disabled={busy} onClick={onClose}>
-              <Icon n="x" s={20} />
-            </button>
-          </div>
+          <button type="button" className="ib wl-close" aria-label="Tutup" disabled={busy} onClick={onClose}>
+            <Icon n="x" s={20} />
+          </button>
         )}
-        <img src="/icon.png" alt="" width="64" height="64" />
+        <img src="/icon.png" alt="" width="54" height="54" />
         <h2>Verifikasi NIS (Nomor Induk Siswa)</h2>
         <p className="mut">Masukkan NIS dan selesaikan verifikasi robot untuk masuk ke ASF MAN1TA. NIS disimpan untuk akunmu dan 1 NIS hanya dapat digunakan untuk 1 akun.</p>
         <input className="in full" inputMode="numeric" autoComplete="username" maxLength={6} value={nis} onChange={(e) => setNis(e.target.value.replace(/\D/g, ''))} placeholder="NIS" aria-label="NIS" />
