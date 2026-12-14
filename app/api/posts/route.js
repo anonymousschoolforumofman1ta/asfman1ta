@@ -1,10 +1,9 @@
-import { db, rpc, json, fail, withUser, removeMediaFiles } from '@/lib/server';
+import { db, rpc, json, fail, withUser, withOptionalUser, removeMediaFiles } from '@/lib/server';
 export const dynamic = 'force-dynamic';
 
 let lastCleanup = 0;
 
-export const GET = withUser(async (req, u) => {
-  // Jalankan pembersihan postingan kedaluwarsa + file storage secara berkala
+export const GET = withOptionalUser(async (req, u) => {
   if (Date.now() - lastCleanup > 60_000) {
     lastCleanup = Date.now();
     rpc('bsc_cleanup').then((paths) => removeMediaFiles(paths)).catch(() => {});
@@ -12,11 +11,17 @@ export const GET = withUser(async (req, u) => {
 
   const sp = new URL(req.url).searchParams, id = sp.get('id');
   if (id) {
-    const thread = await rpc('bsc_thread', { p_uid: u.id, p_post_id: id });
+    const thread = await rpc('bsc_thread', { p_uid: u?.id || null, p_post_id: id });
     return thread ? json(thread) : fail('Postingan tidak ditemukan atau sudah terhapus.', 404);
   }
+  if (sp.get('saved') && !u) {
+    return fail('Verifikasi NIS dulu', 401, { needVerify: true });
+  }
   const q = (sp.get('q') || '').trim().slice(0, 50);
-  return json({ posts: await rpc('bsc_feed', { p_uid: u.id, p_saved: !!sp.get('saved'), p_q: q }) });
+  return json({
+    posts: await rpc('bsc_feed', { p_uid: u?.id || null, p_saved: !!sp.get('saved'), p_q: q }),
+    guest: !u,
+  });
 });
 
 export const POST = withUser(async (req, u) => {
@@ -54,7 +59,6 @@ export const POST = withUser(async (req, u) => {
   return json({ ok: true });
 });
 
-// Hapus postingan milik sendiri
 export const DELETE = withUser(async (req, u) => {
   const { id } = await req.json();
   const res = await rpc('bsc_delete_own', { p_uid: u.id, p_post_id: String(id) });
