@@ -2,13 +2,13 @@ import './globals.css';
 import Shell from '@/components/Shell';
 
 export const metadata = {
-  title: 'Black School Community of MAN1TA',
-  description: 'Komunitas anonim yang dibuat oleh siswa, dan untuk siswa.',
+  title: 'Anonymous School Forum of MAN1TA',
+  description: 'Forum anonim yang dibuat oleh siswa, dan untuk siswa MAN 1 Tulungagung.',
   manifest: '/manifest.webmanifest',
-  icons: { icon: '/ikon.png', apple: '/ikon.png' },
+  icons: { icon: '/icon.png', apple: '/icon.png' },
   appleWebApp: {
     capable: true,
-    title: 'BSC MAN1TA',
+    title: 'ASF MAN1TA',
     statusBarStyle: 'black-translucent',
   },
 };
