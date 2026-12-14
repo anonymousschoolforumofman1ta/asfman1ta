@@ -550,6 +550,7 @@ textarea.box{border:1px solid var(--line);border-radius:10px;padding:10px;font-s
 @media (min-width:1440px){
   .app.admin .grid{grid-template-columns:repeat(3,minmax(0,1fr))}
 }
+
 /* Pengingat login di bawah header untuk tamu */
 .guest-banner{
   display:flex;
@@ -576,6 +577,7 @@ textarea.box{border:1px solid var(--line);border-radius:10px;padding:10px;font-s
   font-size:.8rem;
   white-space:nowrap;
 }
+
 /* Liquid Glass untuk tombol & jendela bubble chat admin di mobile */
 @media (max-width:767px){
   .bubble{
@@ -710,5 +712,108 @@ textarea.box{border:1px solid var(--line);border-radius:10px;padding:10px;font-s
     background:rgba(255,255,255,.78);
     border:1px solid rgba(15,20,25,.08);
     box-shadow:0 2px 8px rgba(15,20,25,.05),inset 0 1px 0 rgba(255,255,255,.95);
+  }
+}
+
+/* Tata letak modal Verifikasi NIS & layering agar tidak tertumpuk bubble chat */
+.gate{
+  z-index:120;
+}
+.bubble{
+  z-index:130;
+}
+.chat{
+  z-index:135;
+}
+.bd{
+  z-index:140;
+}
+.lb{
+  z-index:150;
+}
+.toast{
+  z-index:160;
+}
+.md.wl{
+  position:relative;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  gap:10px;
+  padding:24px 20px 22px;
+}
+.wl-close{
+  position:absolute;
+  top:12px;
+  right:12px;
+}
+.md.wl h2{
+  margin:4px 0 2px;
+  padding:0 28px;
+  font-size:1.25rem;
+  line-height:1.3;
+}
+.md.wl p{
+  margin:0;
+  line-height:1.45;
+}
+.md.wl .in.full{
+  margin:2px 0;
+}
+.ts{
+  display:flex;
+  justify-content:center;
+  align-items:center;
+  width:100%;
+  min-height:65px;
+  margin:4px 0;
+  overflow:visible;
+}
+
+@media (max-width:767px){
+  .gate{
+    padding:calc(16px + var(--safe-top)) 14px calc(var(--nav) + var(--safe) + 92px);
+    align-items:center;
+    overflow-y:auto;
+  }
+  .md.wl{
+    width:100%;
+    max-width:400px;
+    padding:20px 16px 18px;
+    gap:9px;
+    border-radius:22px;
+    margin:auto 0;
+  }
+  .md.wl img{
+    width:46px;
+    height:46px;
+    margin-bottom:2px;
+  }
+  .md.wl h2{
+    font-size:1.08rem;
+    padding:0 26px;
+  }
+  .md.wl p{
+    font-size:.83rem;
+    line-height:1.4;
+  }
+  .md.wl p.small{
+    font-size:.76rem;
+    line-height:1.38;
+  }
+  .md.wl .in.full{
+    padding:10px 14px;
+    font-size:16px;
+  }
+  .md.wl .pill{
+    width:100%;
+    margin-top:2px;
+  }
+}
+
+@media (max-width:360px){
+  .ts{
+    transform:scale(.9);
+    transform-origin:center;
   }
 }
