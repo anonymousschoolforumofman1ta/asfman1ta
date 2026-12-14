@@ -25,6 +25,7 @@ export function Messages({ list, mine }) {
 export default function ChatBubble() {
   const [open, setOpen] = useState(false), [list, setList] = useState([]), [unread, setUnread] = useState(0);
   const [t, setT] = useState(''), [busy, setBusy] = useState(false);
+
   const load = useCallback(async () => {
     const d = await api('/api/chat' + (open ? '?open=1' : ''));
     if (d.messages) { setList(d.messages); setUnread(d.unread); }
@@ -42,6 +43,26 @@ export default function ChatBubble() {
       window.removeEventListener('focus', onVis);
     };
   }, [load, open]);
+
+  // Tutup chat otomatis saat tombol Posting ditekan (mobile, tablet, desktop)
+  useEffect(() => {
+    if (!open) return;
+    const onDocClick = (e) => {
+      if (e.target.closest('.chat, .bubble')) return;
+      const trigger = e.target.closest('button, a, [role="button"]');
+      if (!trigger) return;
+      const label = (trigger.getAttribute('aria-label') || trigger.textContent || '').trim().toLowerCase();
+      if (
+        trigger.matches('.fab, .lpost-btn') ||
+        label === 'posting' ||
+        label.includes('buat postingan')
+      ) {
+        setOpen(false);
+      }
+    };
+    document.addEventListener('click', onDocClick, true);
+    return () => document.removeEventListener('click', onDocClick, true);
+  }, [open]);
 
   const send = async (e) => {
     e.preventDefault();
