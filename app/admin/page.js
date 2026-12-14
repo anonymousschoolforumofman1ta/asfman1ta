@@ -131,10 +131,10 @@ export default function Admin() {
       <aside className="lside desk-only" aria-label="Menu admin">
         <div className="lside-top">
           <div className="lside-brand">
-            <img src="/ikon.png" alt="" width="34" height="34" />
+            <img src="/icon.png" alt="" width="34" height="34" />
             <div>
               <b>Admin Panel</b>
-              <span>BSC MAN1TA</span>
+              <span>ASF MAN1TA</span>
             </div>
           </div>
 
@@ -997,3 +997,4 @@ function Accounts({ data, act }) {
     </>
   );
 }
+```[cite: 47]
