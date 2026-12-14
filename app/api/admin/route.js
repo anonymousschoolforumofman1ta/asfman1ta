@@ -1,4 +1,5 @@
-import { rpc, json, fail, safe, isAdmin, setAdmin, clearAdmin, adminLogin, hashPassword, ipHash, tooMany, hit, removeMediaFiles } from '@/lib/server';
+import { db, rpc, json, fail, safe, isAdmin, setAdmin, clearAdmin, adminLogin, hashPassword, ipHash, tooMany, hit, removeMediaFiles } from '@/lib/server';
+import { pushToAll, pushToUser, pushToChat } from '@/lib/push';
 import { NIS_RE } from '@/lib/shared';
 export const dynamic = 'force-dynamic';
 
@@ -37,6 +38,25 @@ export const POST = safe(async (req) => {
     const text = String(b.text || '').trim().slice(0, 1000);
     if (!text) return fail('Pesan kosong');
     await rpc('bsc_admin_reply', { p_thread: Number(b.id), p_body: text });
+
+    try {
+      let threadToken = null;
+      for (const tbl of ['bsc_chat_threads', 'bsc_threads', 'bsc_chats']) {
+        const { data: th } = await db.from(tbl).select('*').eq('id', Number(b.id)).maybeSingle();
+        if (th?.token || th?.chat_token) {
+          threadToken = th.token || th.chat_token;
+          break;
+        }
+      }
+      if (threadToken) {
+        await pushToChat(threadToken, {
+          title: 'Balasan Admin 💬',
+          body: text.slice(0, 110),
+          route: '/chat',
+        });
+      }
+    } catch {}
+
     return json({ ok: true });
   }
   if (!ACTIONS.includes(b.action)) return fail('Aksi tidak dikenal');
@@ -72,5 +92,26 @@ export const POST = safe(async (req) => {
   if (error) return fail(error);
 
   if (mediaPaths?.length) await removeMediaFiles(mediaPaths);
+
+  try {
+    if (b.action === 'notice') {
+      await pushToAll({
+        title: 'Pemberitahuan Admin 📢',
+        body: text.slice(0, 120),
+        route: '/notices',
+      });
+    } else if (b.action === 'reply_notice') {
+      const { data: nc } = await db.from('bsc_notice_comments').select('*').eq('id', id).maybeSingle();
+      const commentOwner = nc?.user_id || nc?.uid || nc?.author_id;
+      if (commentOwner) {
+        await pushToUser(commentOwner, {
+          title: 'Balasan Admin 📢',
+          body: `Admin membalas komentarmu: "${text.slice(0, 90)}"`,
+          route: '/notices',
+        });
+      }
+    }
+  } catch {}
+
   return json({ ok: true });
 });
